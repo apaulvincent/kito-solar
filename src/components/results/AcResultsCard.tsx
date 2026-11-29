@@ -1,12 +1,14 @@
 // src/components/results/AcResultsCard.tsx
 import { useCalculatorStore } from '@/store/useCalculatorStore';
-import { Network, Shield, Cable, ArrowRight } from 'lucide-react';
+import { Network, Shield, Cable, ArrowRight, Layers, ShieldCheck, AlertTriangle } from 'lucide-react';
 import { DiagramNodeKey } from '@/types/diagram';
 import { calculateMaxRunLength, parseConductorSizeMm2 } from '@/engine/voltageDrop';
+import { calculate120PercentBusbarRule } from '@/engine/busbarInterconnection';
 
 export function AcResultsCard() {
   const calculationResult = useCalculatorStore((s) => s.calculationResult);
   const gridVoltageStore = useCalculatorStore((s) => s.gridVoltageV);
+  const mainBreakerStore = useCalculatorStore((s) => s.mainBreakerA);
   const setSelectedNodeKey = useCalculatorStore((s) => s.setSelectedNodeKey);
   const setHoveredNodeKey = useCalculatorStore((s) => s.setHoveredNodeKey);
   const selectedNodeKey = useCalculatorStore((s) => s.selectedNodeKey);
@@ -21,6 +23,11 @@ export function AcResultsCard() {
     conductorSizeMm2: wireSizeMm2,
     maxDropPercent: 3.0,
     circuitType: '1phase',
+  });
+
+  const busbarResult = calculate120PercentBusbarRule({
+    solarBreakerA: ac.breakerRatingA,
+    mainBreakerA: mainBreakerStore || 100,
   });
 
   const triggerLocate = (key: DiagramNodeKey) => {
@@ -208,6 +215,99 @@ export function AcResultsCard() {
             </p>
           )}
         </div>
+      </div>
+
+      {/* 120% Busbar Interconnection & Service Panel Sizing (PEC 7.05.1.12 / NEC 705.12) */}
+      <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 space-y-3">
+        <div className="flex items-center justify-between text-xs font-mono">
+          <div className="flex items-center gap-1.5">
+            <Layers className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+            <span className="text-slate-900 dark:text-white font-bold uppercase tracking-wider">
+              120% Busbar Interconnection Compliance (PEC 7.05.1.12)
+            </span>
+          </div>
+          <span
+            className={`flex items-center gap-1 px-2 py-0.5 rounded font-bold ${
+              busbarResult.isCompliant
+                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60'
+                : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60'
+            }`}
+          >
+            {busbarResult.isCompliant ? (
+              <>
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                120% BUSBAR COMPLIANT
+              </>
+            ) : (
+              <>
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                BUSBAR OVERLOAD RISK
+              </>
+            )}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs font-mono">
+          <div className="bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-subtle">
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Main Service OCPD</span>
+            <span className="text-sm font-bold text-slate-900 dark:text-white mt-0.5 block">
+              {busbarResult.mainBreakerA} A
+            </span>
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">
+              Service Panel Main Disconnect
+            </span>
+          </div>
+
+          <div className="bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-subtle">
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Solar Backfeed OCPD</span>
+            <span className="text-sm font-bold text-sky-700 dark:text-sky-400 mt-0.5 block">
+              {busbarResult.solarBreakerA} A
+            </span>
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">
+              Opposite-End Inverter Feed
+            </span>
+          </div>
+
+          <div className="bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-subtle">
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Combined Bus Current</span>
+            <span className="text-sm font-bold text-slate-900 dark:text-white mt-0.5 block">
+              {busbarResult.combinedCurrentA} A
+            </span>
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">
+              Limit: ≤ {busbarResult.maxAllowableCombinedA} A ({busbarResult.busbarRatingA} A Bus × 120%)
+            </span>
+          </div>
+
+          <div className="bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-subtle">
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Safety Headroom / Max Solar</span>
+            <span
+              className={`text-sm font-bold mt-0.5 block ${
+                busbarResult.marginA >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'
+              }`}
+            >
+              {busbarResult.marginA >= 0 ? `+${busbarResult.marginA} A` : `${busbarResult.marginA} A`}
+            </span>
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">
+              Max Allowable Solar: {busbarResult.maxSolarBreakerA} A
+            </span>
+          </div>
+        </div>
+
+        {step2DetailMode === 'detailed' && (
+          <div className="space-y-2 pt-1 border-t border-slate-200 dark:border-slate-800 font-sans text-xs">
+            <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+              {busbarResult.advisory}
+            </p>
+            <div className="p-2.5 rounded-lg bg-amber-50/60 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/50 text-[11px] font-mono text-amber-900 dark:text-amber-300 space-y-1">
+              <div>
+                <strong>Physical Placement:</strong> {busbarResult.requiredBreakerLocation}
+              </div>
+              <div>
+                <strong>Mandatory Label:</strong> {busbarResult.directoryLabelWarning}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
