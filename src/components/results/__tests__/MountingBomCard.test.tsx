@@ -67,6 +67,9 @@ describe('MountingBomCard Component & Accessibility Suite', () => {
     expect(detailedMarkup).toContain('Provides mechanical continuity');
     expect(detailedMarkup).toContain('<span>CAD</span>');
     expect(detailedMarkup).toContain('Torque:');
+    expect(detailedMarkup).toContain('Structural Dead Load &amp; Typhoon Wind Uplift (NSCP 2015)');
+    expect(detailedMarkup).toContain('Structurally compliant under NSCP 2015');
+    expect(detailedMarkup).not.toContain('—');
 
     useCalculatorStore.getState().setStep2DetailMode('min');
   });

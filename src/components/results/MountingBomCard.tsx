@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useCalculatorStore } from '@/store/useCalculatorStore';
-import { Hammer, Info, Maximize2, X, ShieldCheck, Wrench, Ruler, Award } from 'lucide-react';
+import { Hammer, Info, Maximize2, X, ShieldCheck, Wrench, Ruler, Award, Wind, AlertTriangle } from 'lucide-react';
 import { MountingItem } from '@/types/calculator';
 import { formatPeso } from '@/lib/utils';
 import { Modal } from '@/components/common/Modal';
 import { CadDimensionDrawing } from './MountingCadDiagram';
+import { calculateStructuralLoad } from '@/engine/structuralLoad';
 
 interface TechnicalSpecDetail {
   dimensions: string;
@@ -87,6 +88,14 @@ export function MountingBomCard() {
   const step2DetailMode = useCalculatorStore((s) => s.step2DetailMode);
   const { mounting } = calculationResult;
   const [inspectedItem, setInspectedItem] = useState<MountingItem | null>(null);
+
+  const railCount = mounting.items.find((i) => i.key === 'roof_rail')?.quantity ?? 2;
+  const lFootCount = mounting.items.find((i) => i.key === 'l_foot')?.quantity ?? 4;
+  const structuralLoad = calculateStructuralLoad({
+    panelCount: mounting.panelCount,
+    railCount,
+    lFootCount,
+  });
 
   const activeSpecs = inspectedItem
     ? ACCESSORY_TECHNICAL_DATA[inspectedItem.key] || ACCESSORY_TECHNICAL_DATA.roof_rail
@@ -249,6 +258,93 @@ export function MountingBomCard() {
               )}
             </div>
           ))}
+        </div>
+
+        {/* Roof Structural Dead Load & Typhoon Wind Uplift Assessment (NSCP 2015) */}
+        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+            <div className="flex items-center gap-1.5">
+              <Wind className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+              <span className="text-slate-900 dark:text-white font-bold uppercase tracking-wider">
+                Structural Dead Load &amp; Typhoon Wind Uplift (NSCP 2015)
+              </span>
+            </div>
+            <span
+              className={`flex items-center gap-1 px-2 py-0.5 rounded font-bold ${
+                structuralLoad.status === 'compliant'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60'
+                  : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60'
+              }`}
+            >
+              {structuralLoad.status === 'compliant' ? (
+                <>
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  STRUCTURAL BOUNDS SAFE
+                </>
+              ) : (
+                <>
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                  REINFORCEMENT ADVISED
+                </>
+              )}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs font-mono">
+            <div className="bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-subtle">
+              <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Total Array Mass</span>
+              <span className="text-sm font-bold text-slate-900 dark:text-white mt-0.5 block">
+                {structuralLoad.totalDeadLoadKg} kg
+              </span>
+              <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">
+                Footprint: {structuralLoad.arrayFootprintM2} m²
+              </span>
+            </div>
+
+            <div className="bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-subtle">
+              <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Roof Dead Load</span>
+              <span className="text-sm font-bold text-slate-900 dark:text-white mt-0.5 block">
+                {structuralLoad.distributedDeadLoadKgM2} kg/m²
+              </span>
+              <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">
+                {structuralLoad.distributedDeadLoadKpa} kPa collateral load
+              </span>
+            </div>
+
+            <div className="bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-subtle">
+              <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
+                Wind Uplift ({structuralLoad.designWindSpeedMps} m/s)
+              </span>
+              <span className="text-sm font-bold text-amber-700 dark:text-amber-400 mt-0.5 block">
+                {structuralLoad.upliftPerAnchorKn} kN / anchor
+              </span>
+              <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">
+                Rated L-Foot: {structuralLoad.anchorCapacityKn} kN
+              </span>
+            </div>
+
+            <div className="bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-subtle">
+              <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Anchor Safety Factor</span>
+              <span
+                className={`text-sm font-bold mt-0.5 block ${
+                  structuralLoad.isUpliftSafe
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : 'text-amber-700 dark:text-amber-400'
+                }`}
+              >
+                {structuralLoad.upliftSafetyFactor}x
+              </span>
+              <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">
+                Target: ≥ 1.5x uplift margin
+              </span>
+            </div>
+          </div>
+
+          {step2DetailMode === 'detailed' && (
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed font-sans pt-1 border-t border-slate-200 dark:border-slate-800">
+              {structuralLoad.advisory}
+            </p>
+          )}
         </div>
       </div>
 
